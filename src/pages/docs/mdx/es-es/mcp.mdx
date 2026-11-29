@@ -6,12 +6,19 @@ import { Callout } from '@/ui/custom/callout';
 
 MCP permite que los agentes en cualquier host MCP llamen al team server: listeners, sesiones, terminal, implantes, la misma superficie que la [API del team server](/docs/rest-api/team-server)
 
+NukeRat MCP tiene dos modos:
+
+1. **stdio**: el host MCP arranca el worker y habla con él por stdin/stdout. Úsalo cuando el host corre en la misma máquina que el team server.
+2. **http**: el team server arranca el worker y el host se conecta a una URL. Úsalo cuando el host está en remoto, o quieres MCP por HTTP.
+
+El valor predeterminado es `stdio`.
+
 ## Habilitar en el team server
 
 Desde la raíz del repositorio:
 
 ```bash
-./nukerat.py server mcp enable
+./nukerat.py server mcp on
 ```
 
 Cuando expire la autenticación MCP, ejecuta el comando siguiente para renovarla.
@@ -23,31 +30,74 @@ Cuando expire la autenticación MCP, ejecuta el comando siguiente para renovarla
 Deshabilitar MCP:
 
 ```bash
-./nukerat.py server mcp disable
+./nukerat.py server mcp off
 ```
 
-Opcional en `[mcp]`: `base_url` (vacío = derivar de host/puerto/TLS de `[server]`), `tls_verify` (predeterminado `true`)
+Establece el modo (`http` o `stdio`):
 
-## Configuración del host
+```bash
+./nukerat.py server mcp mode http
+```
 
-Usa **`server/mcp.json`** del repositorio como entrada del servidor MCP (rutas desde la raíz del repo):
+## stdio
+
+Usa **`server/mcp/stdio_template.json`** del repositorio como entrada del servidor MCP (rutas desde la raíz del repo):
 
 ```json
 {
   "mcpServers": {
     "nukerat": {
-      "command": "./server/.venv/bin/python",
+      "command": "./server/venv/bin/python",
       "args": ["./server/workers/mcp_server/main.py"],
-      "cwd": "./server/workers/mcp_server",
-      "env": {
-        "NUKERAT_BASE_URL": "http://127.0.0.1:9000",
-        "NUKERAT_TLS_VERIFY": "false"
+      "cwd": "./server/workers/mcp_server"
+    }
+  }
+}
+```
+
+El team server ya tiene que estar en marcha. El worker lee `server.conf` para la URL del team server.
+
+## http
+
+Bind HTTP (host, puerto, path) y access token:
+
+```bash
+./nukerat.py server mcp host 127.0.0.1
+./nukerat.py server mcp port 9100
+./nukerat.py server mcp path /mcp
+./nukerat.py server mcp access_token <token>
+```
+
+Si `access_token` está vacío, al arrancar HTTP se genera uno.
+
+TLS:
+
+```bash
+./nukerat.py server mcp tls true
+./nukerat.py server mcp create-tls
+./nukerat.py server mcp certfile /path/to/cert.pem
+./nukerat.py server mcp keyfile /path/to/key.pem
+```
+
+`create-tls` escribe un certificado autofirmado y activa TLS. Reinicia el team server después de cambiar ajustes HTTP.
+
+Usa **`server/mcp/http_template.json`** del repositorio como entrada del servidor MCP:
+
+```json
+{
+  "mcpServers": {
+    "nukerat": {
+      "url": "http://127.0.0.1:9100/mcp",
+      "headers": {
+        "Authorization": "Bearer <ACCESS_TOKEN>"
       }
     }
   }
 }
 ```
 
+Usa `https://` en `url` cuando TLS está activo. Sustituye `<ACCESS_TOKEN>` por `mcp.http.access_token` de `server.conf`.
+
 <Callout type="warning">
-  `9000` es el puerto predeterminado del team server. Si cambiaste el puerto en `server.conf`, define `NUKERAT_BASE_URL` con el mismo host y puerto.
+  `9100` es el puerto predeterminado de MCP HTTP. Si cambiaste el puerto en `server.conf`, define `url` con el mismo host y puerto.
 </Callout>

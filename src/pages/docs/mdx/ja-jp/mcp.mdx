@@ -6,12 +6,19 @@ import { Callout } from '@/ui/custom/callout';
 
 MCP は任意の MCP ホスト上のエージェントから team server を呼び出します。listeners、sessions、terminal、implants など、[team server API](/docs/rest-api/team-server) と同じ操作面です
 
+NukeRat MCP には 2 つのモードがあります:
+
+1. **stdio**: MCP ホストが worker を起動し、stdin/stdout でやり取りします。ホストが team server と同じマシンで動くときに使います。
+2. **http**: team server が worker を起動し、ホストは URL に接続します。ホストが遠隔にあるとき、または MCP を HTTP で使いたいときに使います。
+
+既定は `stdio` です。
+
 ## team server で有効化
 
 リポジトリのルートから:
 
 ```bash
-./nukerat.py server mcp enable
+./nukerat.py server mcp on
 ```
 
 MCP 認証の有効期限が切れたら、次のコマンドで更新します。
@@ -23,31 +30,74 @@ MCP 認証の有効期限が切れたら、次のコマンドで更新します�
 MCP を無効化:
 
 ```bash
-./nukerat.py server mcp disable
+./nukerat.py server mcp off
 ```
 
-`[mcp]` の任意項目: `base_url`（空なら `[server]` の host/port/TLS から導出）、`tls_verify`（既定 `true`）
+モードを設定 (`http` または `stdio`):
 
-## ホスト設定
+```bash
+./nukerat.py server mcp mode http
+```
 
-リポジトリの **`server/mcp.json`** を MCP サーバー定義として使います（パスはリポジトリルート基準）:
+## stdio
+
+リポジトリの **`server/mcp/stdio_template.json`** を MCP サーバー定義として使います（パスはリポジトリルート基準）:
 
 ```json
 {
   "mcpServers": {
     "nukerat": {
-      "command": "./server/.venv/bin/python",
+      "command": "./server/venv/bin/python",
       "args": ["./server/workers/mcp_server/main.py"],
-      "cwd": "./server/workers/mcp_server",
-      "env": {
-        "NUKERAT_BASE_URL": "http://127.0.0.1:9000",
-        "NUKERAT_TLS_VERIFY": "false"
+      "cwd": "./server/workers/mcp_server"
+    }
+  }
+}
+```
+
+team server はすでに起動している必要があります。worker は team server の URL を `server.conf` から読みます。
+
+## http
+
+HTTP の bind（host、port、path）と access token:
+
+```bash
+./nukerat.py server mcp host 127.0.0.1
+./nukerat.py server mcp port 9100
+./nukerat.py server mcp path /mcp
+./nukerat.py server mcp access_token <token>
+```
+
+`access_token` が空なら、HTTP 起動時に生成されます。
+
+TLS:
+
+```bash
+./nukerat.py server mcp tls true
+./nukerat.py server mcp create-tls
+./nukerat.py server mcp certfile /path/to/cert.pem
+./nukerat.py server mcp keyfile /path/to/key.pem
+```
+
+`create-tls` は自己署名証明書を書き、TLS を有効にします。HTTP 設定を変えたら team server を再起動してください。
+
+リポジトリの **`server/mcp/http_template.json`** を MCP サーバー定義として使います:
+
+```json
+{
+  "mcpServers": {
+    "nukerat": {
+      "url": "http://127.0.0.1:9100/mcp",
+      "headers": {
+        "Authorization": "Bearer <ACCESS_TOKEN>"
       }
     }
   }
 }
 ```
 
+TLS がオンのときは `url` に `https://` を使います。`<ACCESS_TOKEN>` は `server.conf` の `mcp.http.access_token` に置き換えてください。
+
 <Callout type="warning">
-  `9000` は team server の既定ポートです。`server.conf` でポートを変更した場合は、`NUKERAT_BASE_URL` も同じホストとポートに合わせてください。
+  `9100` は MCP HTTP の既定ポートです。`server.conf` でポートを変更した場合は、`url` も同じホストとポートに合わせてください。
 </Callout>

@@ -6,12 +6,19 @@ import { Callout } from '@/ui/custom/callout';
 
 MCP 让任意 MCP 宿主机中的智能体调用 team server：listeners、sessions、terminal、implants，与 [team server API](/docs/rest-api/team-server) 能力一致
 
+NukeRat MCP 有两种模式：
+
+1. **stdio**：MCP 宿主机启动 worker，通过 stdin/stdout 通信。宿主机与 team server 在同一台机器上时使用。
+2. **http**：team server 启动 worker，宿主机通过 URL 连接。宿主机在远程，或希望走 HTTP 时使用。
+
+默认是 `stdio`。
+
 ## 在 team server 上启用
 
 在仓库根目录执行：
 
 ```bash
-./nukerat.py server mcp enable
+./nukerat.py server mcp on
 ```
 
 MCP 认证过期时，运行下面的命令续期。
@@ -23,31 +30,74 @@ MCP 认证过期时，运行下面的命令续期。
 禁用 MCP：
 
 ```bash
-./nukerat.py server mcp disable
+./nukerat.py server mcp off
 ```
 
-`[mcp]` 中可选：`base_url`（留空则从 `[server]` 的 host/port/TLS 推导）、`tls_verify`（默认 `true`）
+设置模式（`http` 或 `stdio`）：
 
-## 主机配置
+```bash
+./nukerat.py server mcp mode http
+```
 
-将仓库中的 **`server/mcp.json`** 作为 MCP 服务器条目（路径相对于仓库根目录）：
+## stdio
+
+将仓库中的 **`server/mcp/stdio_template.json`** 作为 MCP 服务器条目（路径相对于仓库根目录）：
 
 ```json
 {
   "mcpServers": {
     "nukerat": {
-      "command": "./server/.venv/bin/python",
+      "command": "./server/venv/bin/python",
       "args": ["./server/workers/mcp_server/main.py"],
-      "cwd": "./server/workers/mcp_server",
-      "env": {
-        "NUKERAT_BASE_URL": "http://127.0.0.1:9000",
-        "NUKERAT_TLS_VERIFY": "false"
+      "cwd": "./server/workers/mcp_server"
+    }
+  }
+}
+```
+
+team server 必须已经在运行。worker 从 `server.conf` 读取 team server URL。
+
+## http
+
+HTTP 绑定（host、port、path）和 access token：
+
+```bash
+./nukerat.py server mcp host 127.0.0.1
+./nukerat.py server mcp port 9100
+./nukerat.py server mcp path /mcp
+./nukerat.py server mcp access_token <token>
+```
+
+若 `access_token` 为空，HTTP 启动时会生成一个。
+
+TLS：
+
+```bash
+./nukerat.py server mcp tls true
+./nukerat.py server mcp create-tls
+./nukerat.py server mcp certfile /path/to/cert.pem
+./nukerat.py server mcp keyfile /path/to/key.pem
+```
+
+`create-tls` 会写入自签名证书并开启 TLS。更改 HTTP 设置后请重启 team server。
+
+将仓库中的 **`server/mcp/http_template.json`** 作为 MCP 服务器条目：
+
+```json
+{
+  "mcpServers": {
+    "nukerat": {
+      "url": "http://127.0.0.1:9100/mcp",
+      "headers": {
+        "Authorization": "Bearer <ACCESS_TOKEN>"
       }
     }
   }
 }
 ```
 
+TLS 开启时，`url` 使用 `https://`。将 `<ACCESS_TOKEN>` 替换为 `server.conf` 中的 `mcp.http.access_token`。
+
 <Callout type="warning">
-  `9000` 为 team server 默认端口。若在 `server.conf` 中修改了端口，请将 `NUKERAT_BASE_URL` 设为相同的主机与端口。
+  `9100` 为 MCP HTTP 默认端口。若在 `server.conf` 中修改了端口，请将 `url` 设为相同的主机与端口。
 </Callout>

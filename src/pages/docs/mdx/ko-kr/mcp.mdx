@@ -6,12 +6,19 @@ import { Callout } from '@/ui/custom/callout';
 
 MCP를 사용하면 모든 MCP 호스트의 에이전트가 team server를 호출할 수 있습니다. listeners, sessions, terminal, implants 등 [team server API](/docs/rest-api/team-server)와 동일한 범위입니다
 
+NukeRat MCP에는 두 가지 모드가 있습니다:
+
+1. **stdio**: MCP 호스트가 worker를 시작하고 stdin/stdout으로 통신합니다. 호스트가 team server와 같은 머신에서 실행될 때 사용합니다.
+2. **http**: team server가 worker를 시작하고 호스트가 URL로 연결합니다. 호스트가 원격이거나 MCP를 HTTP로 쓰고 싶을 때 사용합니다.
+
+기본값은 `stdio`입니다.
+
 ## team server에서 사용 설정
 
 저장소 루트에서:
 
 ```bash
-./nukerat.py server mcp enable
+./nukerat.py server mcp on
 ```
 
 MCP 인증이 만료되면 아래 명령으로 갱신합니다.
@@ -23,31 +30,74 @@ MCP 인증이 만료되면 아래 명령으로 갱신합니다.
 MCP 비활성화:
 
 ```bash
-./nukerat.py server mcp disable
+./nukerat.py server mcp off
 ```
 
-`[mcp]` 선택 항목: `base_url`(비우면 `[server]`의 host/port/TLS에서 유도), `tls_verify`(기본값 `true`)
+모드 설정 (`http` 또는 `stdio`):
 
-## 호스트 설정
+```bash
+./nukerat.py server mcp mode http
+```
 
-저장소의 **`server/mcp.json`**을 MCP 서버 항목으로 사용합니다(경로는 저장소 루트 기준):
+## stdio
+
+저장소의 **`server/mcp/stdio_template.json`**을 MCP 서버 항목으로 사용합니다(경로는 저장소 루트 기준):
 
 ```json
 {
   "mcpServers": {
     "nukerat": {
-      "command": "./server/.venv/bin/python",
+      "command": "./server/venv/bin/python",
       "args": ["./server/workers/mcp_server/main.py"],
-      "cwd": "./server/workers/mcp_server",
-      "env": {
-        "NUKERAT_BASE_URL": "http://127.0.0.1:9000",
-        "NUKERAT_TLS_VERIFY": "false"
+      "cwd": "./server/workers/mcp_server"
+    }
+  }
+}
+```
+
+team server가 이미 실행 중이어야 합니다. worker는 team server URL을 `server.conf`에서 읽습니다.
+
+## http
+
+HTTP bind(host, port, path)와 access token:
+
+```bash
+./nukerat.py server mcp host 127.0.0.1
+./nukerat.py server mcp port 9100
+./nukerat.py server mcp path /mcp
+./nukerat.py server mcp access_token <token>
+```
+
+`access_token`이 비어 있으면 HTTP 시작 시 하나가 생성됩니다.
+
+TLS:
+
+```bash
+./nukerat.py server mcp tls true
+./nukerat.py server mcp create-tls
+./nukerat.py server mcp certfile /path/to/cert.pem
+./nukerat.py server mcp keyfile /path/to/key.pem
+```
+
+`create-tls`는 자체 서명 인증서를 만들고 TLS를 켭니다. HTTP 설정을 바꾼 뒤에는 team server를 재시작하세요.
+
+저장소의 **`server/mcp/http_template.json`**을 MCP 서버 항목으로 사용합니다:
+
+```json
+{
+  "mcpServers": {
+    "nukerat": {
+      "url": "http://127.0.0.1:9100/mcp",
+      "headers": {
+        "Authorization": "Bearer <ACCESS_TOKEN>"
       }
     }
   }
 }
 ```
 
+TLS가 켜져 있으면 `url`에 `https://`를 사용하세요. `<ACCESS_TOKEN>`은 `server.conf`의 `mcp.http.access_token`으로 바꿉니다.
+
 <Callout type="warning">
-  `9000`은 team server 기본 포트입니다. `server.conf`에서 포트를 바꿨다면 `NUKERAT_BASE_URL`도 같은 호스트와 포트로 맞추세요.
+  `9100`은 MCP HTTP 기본 포트입니다. `server.conf`에서 포트를 바꿨다면 `url`도 같은 호스트와 포트로 맞추세요.
 </Callout>
